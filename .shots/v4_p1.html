@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US Electric Utility Landscape</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --bg:#f6f7f9; --surface:#fff; --border:#e4e7ec; --text:#1f2933; --muted:#667085; --accent:#2563eb; --soft:#f1f3f6; --r:12px; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.5 -apple-system, "Segoe UI", system-ui, Roboto, sans-serif; color: var(--text); background: var(--bg); }
+  #app { display: flex; flex-direction: column; height: 100%; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  a { color: var(--accent); }
+  .muted { color: var(--muted); }
+
+  /* ---- top bar: title row, then ONE filter row, then KPI tiles ---- */
+  header.top { background: var(--surface); border-bottom: 1px solid var(--border); padding: 10px 16px; position: relative; }
+  .titlerow { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .titlerow h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  .year { font-size: 12px; color: var(--muted); background: var(--soft); border-radius: 999px; padding: 1px 10px; }
+  #infoBtn { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--border); background: #fff; color: var(--muted); line-height: 1; }
+  #infoBtn:hover, #infoBtn[aria-expanded=true] { color: var(--accent); border-color: var(--accent); }
+  #info { position: absolute; z-index: 2000; top: 44px; left: 16px; width: 360px; max-width: calc(100vw - 32px); background: #fff; border: 1px solid var(--border); border-radius: var(--r); padding: 12px 16px; box-shadow: 0 6px 24px rgba(16,24,40,.12); }
+  #info[hidden] { display: none; }
+  #info ul { margin: 0; padding-left: 18px; } #info li { margin: 4px 0; }
+  .filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+  .filters input[type=search], .filters select { height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+  .filters input[type=search] { width: 210px; }
+  .grp { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+  .grp .gl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; margin-right: 2px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 1px solid var(--border); border-radius: 999px; background: #fff; font-size: 13px; }
+  .chip:hover { border-color: #b8c0cc; }
+  .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+  .chip .dot { border: 1px solid rgba(255,255,255,.9); }
+  #reset { border: 0; background: none; color: var(--accent); text-decoration: underline; padding: 0 4px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 10px 16px; }
+  .kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r); padding: 7px 14px; min-width: 0; }
+  .kpi .l { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi .v { font-size: 22px; font-weight: 650; line-height: 1.25; font-variant-numeric: tabular-nums; }
+
+  /* ---- map + side panel ---- */
+  main { --pw: 410px; flex: 1; min-height: 0; display: flex; }
+  main.wide { --pw: 740px; }
+  #mapwrap { flex: 1; min-width: 0; position: relative; }
+  #map { position: absolute; inset: 0; background: #e9edf1; }
+  #colorToggle { position: absolute; z-index: 1000; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: rgba(255,255,255,.96); border: 1px solid var(--border); border-radius: 999px; padding: 4px 4px 4px 14px; }
+  #colorToggle .gl { font-size: 12px; color: var(--muted); }
+  #colorToggle .seg { display: flex; background: var(--soft); border-radius: 999px; padding: 2px; }
+  #colorToggle .seg button { border: 0; background: none; border-radius: 999px; padding: 4px 14px; font-size: 13px; }
+  #colorToggle .seg button.on { background: var(--accent); color: #fff; }
+  #panel { width: var(--pw); max-width: 100%; background: var(--surface); border-left: 1px solid var(--border); flex: none; display: flex; flex-direction: column; min-height: 0; }
+  #tabs { display: flex; border-bottom: 1px solid var(--border); flex: none; }
+  #tabs button { flex: 1; border: 0; border-bottom: 2px solid transparent; background: none; padding: 9px 4px; color: var(--muted); }
+  #tabs button.on { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
+  #panelInner { padding: 16px 18px 28px; overflow-y: auto; flex: 1; }
+  #panelInner h2 { font-size: 20px; line-height: 1.25; margin: 0 0 8px; }
+  #panelInner h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); margin: 20px 0 8px; font-weight: 600; }
+  .hintbox { text-align: center; color: var(--muted); padding: 60px 20px; }
+  .hintbox b { display: block; color: var(--text); font-size: 16px; margin-bottom: 4px; }
+
+  /* ---- utility card ---- */
+  .badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 10px; border-radius: 999px; background: var(--soft); color: #344054; }
+  .badge.seg { background: #fff; border: 1px solid var(--border); font-weight: 600; }
+  .badge.conf { background: #e7f5ec; color: #1d6b40; }
+  .est { font-size: 10.5px; font-weight: 400; color: var(--muted); font-style: italic; }
+  .oneline { color: var(--muted); }
+  .mix { display: flex; height: 28px; border-radius: 8px; overflow: hidden; background: var(--soft); }
+  .mix span { display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .mixkey { display: flex; flex-wrap: wrap; gap: 3px 14px; margin-top: 6px; font-size: 12.5px; color: var(--muted); }
+  .mixkey span { display: inline-flex; align-items: center; gap: 5px; }
+  .why { background: var(--soft); border-radius: 10px; padding: 9px 12px; }
+  .plist { border: 1px solid var(--border); border-radius: 10px; max-height: 210px; overflow-y: auto; margin-top: 6px; }
+  .prow { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border); background: #fff; padding: 6px 10px; font-size: 13px; }
+  .prow:last-child { border-bottom: 0; }
+  .prow:hover { background: #f0f5ff; }
+  .prow .nm { color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow .n { color: var(--muted); font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+  .links { display: flex; gap: 18px; }
+  .pick { display: block; width: 100%; text-align: left; border: 1px solid var(--border); border-radius: 10px; background: #fff; padding: 8px 12px; margin-bottom: 8px; }
+  .pick:hover { border-color: var(--accent); background: #f7faff; }
+  .pick b { color: var(--accent); }
+  .pick small { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; }
+  .back { border: 0; background: none; color: var(--accent); padding: 0; margin-bottom: 8px; }
+
+  /* ---- list ---- */
+  .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .toolbar .btn { border: 1px solid var(--border); background: #fff; border-radius: 8px; padding: 4px 12px; }
+  .toolbar .btn:hover { border-color: var(--accent); color: var(--accent); }
+  table.t { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.t th, table.t td { padding: 5px 8px; border-bottom: 1px solid #eef0f3; text-align: left; white-space: nowrap; }
+  table.t th { color: var(--muted); font-weight: 600; font-size: 12px; position: sticky; top: -16px; background: #fff; cursor: pointer; user-select: none; }
+  table.t td.n, table.t th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  table.t td.nm { max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+  table.t tbody tr { cursor: pointer; }
+  table.t tbody tr:hover { background: #f0f5ff; }
+
+  /* ---- Leaflet controls ---- */
+  .legend, .insets { background: rgba(255,255,255,.96); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 12.5px; }
+  .legend { max-width: 270px; }
+  .legend h4 { margin: 0 0 1px; font-size: 13px; }
+  .legend .sub { color: var(--muted); font-size: 11.5px; margin-bottom: 5px; line-height: 1.35; }
+  .legend .row { display: flex; gap: 8px; align-items: flex-start; padding: 2px 0; }
+  .legend .row .dot { margin-top: 4px; border-radius: 3px; }
+  .legend .row small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.3; }
+  .legend .dash { display: flex; gap: 8px; align-items: center; margin-top: 4px; color: var(--muted); font-size: 11.5px; }
+  .insets { padding: 4px; display: flex; flex-direction: column; gap: 3px; }
+  .insets button { border: 0; background: none; border-radius: 6px; padding: 3px 10px; font-size: 12.5px; text-align: left; }
+  .insets button:hover { background: var(--soft); color: var(--accent); }
+  .ut-tip { font-size: 12.5px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; box-shadow: none; line-height: 1.4; }
+  .ut-tip .t { color: var(--muted); }
+  footer { padding: 6px 16px; font-size: 12px; color: var(--muted); background: var(--surface); border-top: 1px solid var(--border); }
+
+  /* ---- narrow window: the panel moves below the map and the page scrolls ---- */
+  @media (max-width: 860px) {
+    html, body { height: auto; } #app { height: auto; min-height: 100%; }
+    main, main.wide { flex-direction: column; flex: none; }
+    #mapwrap { flex: none; height: 62vh; }
+    #panel { width: 100%; border-left: 0; border-top: 1px solid var(--border); }
+    #panelInner { overflow: visible; }
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .filters input[type=search] { width: 100%; }
+    #colorToggle .gl { display: none; }
+    table.t th { position: static; } .scrollx { overflow-x: auto; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="titlerow">
+      <h1>US Electric Utility Landscape</h1>
+      <span id="yearBadge" class="year">Data year: &hellip;</span>
+      <button id="infoBtn" type="button" aria-expanded="false" aria-controls="info" title="Sources and notes">&#9432;</button>
+    </div>
+    <div id="info" hidden></div>
+    <div class="filters">
+      <input id="search" type="search" list="utilList" placeholder="Find a utility&hellip;" autocomplete="off" aria-label="Find a utility by name">
+      <datalist id="utilList"></datalist>
+      <select id="stateSel" aria-label="State"><option value="">All states</option></select>
+      <div class="grp" id="gSeg"><span class="gl">Segment</span></div>
+      <div class="grp" id="gSize"><span class="gl">Size</span></div>
+      <div class="grp" id="gOwn"><span class="gl">Ownership</span></div>
+      <button id="reset" type="button">Reset</button>
+    </div>
+  </header>
+  <div class="kpis" id="kpis"></div>
+  <main id="main">
+    <div id="mapwrap">
+      <div id="map"></div>
+      <div id="colorToggle"><span class="gl">Colour by</span><div class="seg" id="colorSeg"></div></div>
+    </div>
+    <aside id="panel">
+      <nav id="tabs">
+        <button type="button" data-tab="card" class="on">Utility</button>
+        <button type="button" data-tab="list">List</button>
+      </nav>
+      <div id="panelInner"></div>
+    </aside>
+  </main>
+  <footer>Sources: EIA-861 (data year <span id="footYear">YYYY</span>), HIFLD Open / ORNL service territories, DOE SGIG. Boundaries approximate; segments estimated.</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
+<script>
+/* All data is written here by build_data.py (UTILITIES_DATA, TERRITORIES_DATA, NOTES_CSV). Do not edit by hand. */
+/*DATA-START*/
+/*DATA-END*/
+</script>
+<script>

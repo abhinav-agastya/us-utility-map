@@ -1,0 +1,77 @@
+utility_name,eia_id,state,ami_component,award_usd,match_score,matched_eia_name
+Baltimore Gas and Electric Company,1167,MD,Y,200000000,100.0,Baltimore Gas & Electric Co
+Burbank Water and Power,2507,CA,Y,20000000,100.0,City of Burbank Water and Power - (CA)
+Central Lincoln People's Utility District,3264,OR,Y,9601696,95.0,Central Lincoln People's Ut Dt
+City of Anaheim,590,CA,Y,5368182,100.0,City of Anaheim - (CA)
+"City of Auburn, IN",994,IN,Y,2075080,90.0,City of Auburn - (IN)
+City of Fort Collins Utilities,6604,CO,Y,18101263,100.0,City of Fort Collins - (CO)
+"City of Leesburg, FL",10868,FL,Y,9748812,95.0,City of Leesburg - (FL)
+"City of Naperville, IL",13208,IL,Y,10994110,95.0,City of Naperville - (IL)
+"City of Ruston, Louisiana",16463,LA,Y,4331650,90.0,City of Ruston - (LA)
+City of Wadsworth,19951,OH,Y,5298070,100.0,City of Wadsworth - (OH)
+Cuming County Public Power District (formerly: Eastern Nebraska Public Power District Consortium),13337,NE,N,1874994,90.0,Nebraska Public Power District
+Detroit Edison Company,5109,MI,Y,83828878,100,DTE Electric Company
+Electric Power Board of Chattanooga (EPB),3408,GA,Y,111567606,90.0,City of Chattanooga - (TN)
+Florida Power & Light,6452,FL,Y,200000000,100.0,Florida Power & Light Co
+Guam Power Authority,40428,GU,Y,16603507,100.0,Guam Power Authority
+Idaho Power Company,9191,ID,Y,47000000,100.0,Idaho Power Co
+Jacksonville Electric Authority,9617,FL,Y,12875856,100,JEA
+Knoxville Utilities Board,10421,TN,Y,3585022,100.0,Knoxville Utilities Board
+Lafayette Consolidated Government,9096,LA,Y,11098802,90.0,City of Lafayette - (LA)
+Madison Gas and Electric Company,11479,WI,Y,5550938,100.0,Madison Gas & Electric Co
+Modesto Irrigation District,12745,CA,Y,1493149,100.0,Modesto Irrigation District
+"NV Energy, Inc.",13407,NV,Y,138877906,100,Nevada Power Co
+"New Hampshire Electric Cooperative, Inc.",13441,NH,Y,15210656,95.0,New Hampshire Elec Coop Inc
+Oklahoma Gas & Electric,14063,AR,Y,130000000,100.0,Oklahoma Gas & Electric Co
+PECO,14940,PA,Y,200000000,100.0,PECO Energy Co
+"Pepco Holdings, Inc.-DC",15270,DC,Y,44576686,100,Potomac Electric Power Co
+Potomac Electric Power Company (Maryland),15270,DC,Y,104780549,90.0,Potomac Electric Power Co
+Rappahannock Electric Cooperative,40228,VA,Y,15694097,100.0,Rappahannock Electric Coop
+Sacramento Municipal Utility District,16534,CA,Y,127506261,90.0,Sacramento Municipal Util Dist
+"Town of Danvers, MA",5480,MA,Y,8277566,95.0,Town of Danvers
+"Vermont Transco, LLC",19791,VT,Y,68883585,90.0,"Vermont Electric Cooperative, Inc"
+Minnesota Power,40304,MN,Y,1544004,90.0,Minnesota Valley Coop L&P Assn
+Black Hills Power,19545,SD,Y,9576628,100.0,"Black Hills Power, Inc."
+Black Hills/Colorado Electric Utility Company,56146,CO,Y,5507288,100.0,"Black Hills Colorado Electric, LLC"
+Public Utility District No. 1 of Snohomish County,17470,WA,N,15825817,90.6,PUD No 1 of Snohomish County - (WA)
+"CenterPoint Energy Houston Electric, LLC",8901,TX,Y,200000000,90.0,CenterPoint Energy
+Central Maine Power Company,3266,ME,Y,95369154,100.0,Central Maine Power Co
+"Cheyenne Light, Fuel and Power Company",3461,WY,Y,5033441,100.0,Cheyenne Light Fuel & Power
+"City of Fulton, Missouri",6839,MO,Y,1527641,90.0,City of Fulton - (MO)
+City of Glendale,7294,CA,Y,20000000,100.0,City of Glendale - (CA)
+"City of Quincy, FL",15566,FL,Y,2471041,90.0,City of Quincy - (FL)
+"Cleco Power, LLC",3265,LA,Y,20000000,100.0,Cleco Power LLC
+Cobb Electric Membership Corp,3916,GA,Y,15805174,100.0,Cobb Electric Membership Corp
+Connecticut Municipal Electric Energy Cooperative,4176,CT,Y,9188050,90.0,Connecticut Light & Power Co
+"Denton County Electric Cooperative, Inc.",5078,TX,Y,17205844,95.0,"Denton County Elec Coop, Inc"
+"Entergy New Orleans, Inc.",13478,LA,Y,4854510,100.0,"Entergy New Orleans, LLC"
+Lakeland Electric,10623,FL,Y,14850000,100.0,City of Lakeland - (FL)
+Marblehead Municipal Light Department,11624,MA,Y,1346175,90.0,Town of Marblehead - (MA)
+Navajo Tribal Utility Authority,13314,AZ,Y,4991750,100.0,Navajo Tribal Utility Authority
+Salt River Project Agricultural Improvement and Power District,16572,AZ,Y,56859359,90.0,Salt River Project
+San Diego Gas & Electric Company,16609,CA,Y,28115052,100.0,San Diego Gas & Electric Co
+South Kentucky Rural Electric Cooperative Corporation,17564,KY,Y,9538234,95.0,South Kentucky Rural E C C
+South Mississippi Electric Power Association,12686,MS,Y,29804550,90.0,Mississippi Power Co
+Stanton County Public Power District,17979,NE,Y,397000,95.0,Stanton County Public Pwr Dist
+Talquin Electric Cooperative,18449,FL,Y,8100000,100.0,"Talquin Electric Coop, Inc"
+Tri-State Electric Membership Corporation,19154,GA,Y,1138060,88.9,Tri-State Electric Member Corp
+Wellsboro Electric Company,20334,PA,Y,431624,100,Wellsborough Electric Co
+Woodruff Electric Cooperative,20963,AR,Y,2357520,100.0,Woodruff Electric Coop Corp
+"City of Tallahassee, FL",18445,FL,Y,7512953,95.0,City of Tallahassee - (FL)
+Atlantic City Electric Company,963,NJ,N,18697069,100.0,Atlantic City Electric Co
+Avista Utilities,20169,WA,N,20000000,100.0,Avista Corp
+"Consolidated Edison Company of New York, Inc.",4226,NJ,N,136029089,88.0,Consolidated Edison Co-NY Inc
+El Paso Electric Company,5701,NM,N,958339,100.0,El Paso Electric Co
+Hawaiian Electric Company,19547,HI,N,5117412,100.0,Hawaiian Electric Co Inc
+"Memphis Light, Gas and Water Division",12293,TN,N,5063469,90.0,City of Memphis - (TN)
+Municipal Electric Authority of Georgia,7140,GA,N,12267350,90.0,Georgia Power Co
+NSTAR Electric Company,54913,MA,N,10061883,100.0,NSTAR Electric Company
+Northern Virginia Electric Cooperative,13640,VA,N,5000000,95.0,Northern Virginia Elec Coop
+PPL Electric Utilities Corporation,14715,PA,N,19054800,100.0,PPL Electric Utilities Corp
+Powder River Energy Corporation,19156,MT,N,2554807,100.0,Powder River Energy Corp
+Wisconsin Power and Light Company,20856,WI,N,3160651,100.0,Wisconsin Power & Light Co
+"Duke Energy Carolinas, LLC",5416,NC,N,3826955,100.0,"Duke Energy Carolinas, LLC"
+Midwest Energy,12524,KS,N,712257,100.0,Midwest Energy Inc - (KS)
+Midwest Independent Transmission System Operator,12515,IA,N,16578596,90.0,"Midwest Electric, Inc - (OH)"
+Georgia System Operations Corporation,7140,GA,N,6456500,90.0,Georgia Power Co
+Florida Power & Light,6452,FL,N,5000000,100.0,Florida Power & Light Co

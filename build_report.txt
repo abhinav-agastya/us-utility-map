@@ -1,0 +1,101 @@
+EIA-861 data year (latest): 2025; history years loaded: [2013, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025]
+Advanced_Meters rows (latest year): 2745 ({'states': 2738, 'territories': 7})
+Customers/MWh: 3356 utility-state rows (1715 from short-form totals only)
+Service_Territory rows: 11893; unmatched county names: 3 [('AK', 'Not Applicable'), ('AS', 'Rose Island'), ('AS', 'Swains Island')]
+HIFLD territory features: 2931; distinct utility ids: 2931
+Territories: 2897 HIFLD shapes + 12 county-based (approximate) shapes; 8 utilities without any shape; 34 HIFLD records ignored (id not in EIA-861 meter/territory data)
+
+=== VALIDATION: national AMR / AMI / standard meters, 50 states + DC (territories excluded, as EIA does) ===
+year  tech   build (raw sheets)            PUDL   EIA table 10.10  status
+2013  AMR            47,321,320      47,321,320        47,321,320  OK 
+2013  AMI            53,341,422      53,341,422        53,341,422  OK 
+2013  STD            37,408,090      37,408,090        37,408,090  OK 
+2014  AMR            46,829,659      46,829,659        46,829,659  OK 
+2014  AMI            58,545,938      58,545,938        58,545,938  OK 
+2014  STD            38,893,375      38,893,375        38,893,375  OK 
+2015  AMR            47,604,211      47,604,211        47,604,211  OK 
+2015  AMI            64,743,832      64,743,832        64,743,832  OK 
+2015  STD            38,465,722      38,465,722        38,465,722  OK 
+2016  AMR            46,807,693      46,807,693        46,807,693  OK 
+2016  AMI            70,823,466      70,823,466        70,823,466  OK 
+2016  STD            33,701,260      33,701,260        33,701,260  OK 
+2017  AMR            44,368,849      44,368,849        44,368,849  OK 
+2017  AMI            78,901,590      78,901,590        78,901,590  OK 
+2017  STD            28,839,835      28,839,835        28,839,835  OK 
+2018  AMR            41,170,557      41,170,557        41,170,557  OK 
+2018  AMI            86,844,157      86,844,157        86,844,157  OK 
+2018  STD            26,053,837      26,053,837        26,053,837  OK 
+2019  AMR            37,713,077      37,713,077        37,119,281  OK EIA table -1.57% (published table can predate revisions)
+2019  AMI            94,850,479      94,850,479        94,838,855  OK EIA table -0.01% (published table can predate revisions)
+2019  STD            24,689,831      24,689,634        24,689,216  OK PUDL -0.00% (PUDL applies its own cleaning); EIA table -0.00% (published table can predate revisions)
+2020  AMR            33,957,075      33,957,075                    OK 
+2020  AMI           103,060,326     103,060,326                    OK 
+2020  STD            22,657,673      22,657,673                    OK 
+2021  AMR            30,708,104      30,708,104                    OK 
+2021  AMI           111,188,049     111,188,049                    OK 
+2021  STD            20,906,504      20,906,504                    OK 
+2022  AMR            26,977,504      26,977,504                    OK 
+2022  AMI           119,281,459     119,237,378                    OK PUDL -0.04% (PUDL applies its own cleaning)
+2022  STD            18,736,696      18,736,696                    OK 
+2023  AMR            23,067,841      23,067,841                    OK 
+2023  AMI           128,408,676     128,408,676                    OK 
+2023  STD            15,740,778      15,740,778                    OK 
+2024  AMR            19,587,616      19,587,616                    OK 
+2024  AMI           141,230,613     141,230,613                    OK 
+2024  STD             8,344,067       8,344,067                    OK 
+2025  AMR            16,183,621      16,183,621                    OK 
+2025  AMI           148,187,049     148,187,049                    OK 
+2025  STD             6,532,089       6,532,089                    OK 
+(EIA table 10.10 currently stops at 2019; later years are checked against PUDL and the raw sheets only)
+utilities.json 2025 AMR: 16,183,621 vs raw 16,183,621  OK
+utilities.json 2025 AMI: 148,187,049 vs raw 148,187,049  OK
+utilities.json 2025 STD: 6,532,089 vs raw 6,532,089  OK
+VALIDATION PASSED
+
+=== COUNTS ===
+utilities: 2917; shapes: {'hifld': 2897, 'county': 12, 'none': 8}
+filing form: {'861S': 1172, '861': 1237, 'none': 508}
+ICP segments (estimated): {'No data': 1680, 'Recent AMI': 510, 'Refresh due': 408, 'Greenfield': 267, 'Mid-rollout': 52}
+size bands: {'Small': 2614, 'Mid': 220, 'Large': 83}
+meters by segment (M): {'Greenfield': 17.1, 'Refresh due': 66.8, 'Mid-rollout': 7.9, 'Recent AMI': 76.8, 'No data': 4.0}
+SGIG: 100 grant rows read; 76 matched to EIA ids (57 with an AMI component); 24 unmatched -> sgig_unmatched_review.csv
+holding companies: 2708 (140 with 2+ utilities)
+utilities without a HIFLD record: 20
+utilities with no shape at all (listed, not drawn): Tesla Inc. [57313]; SunPower Capital, LLC [59580]; Sunrun Inc. [59647]; Greenbacker Renewable Energy Corporation [60025]; TerraForm US Energy Services, LLC [60981]; Greenskies Renewable Energy, LLC [61823]; 4 Rivers Electric Cooperative, Inc. [63286]; Adjustment 2025 [99999]
+utilities with no customer count: 25
+
+=== UTILITIES WITH NO AMI DETAIL (1680; short-form filers or no meter rows) ===
+by filing form: {'861S': 1172, 'none': 508}
+largest by customers: United Electric Coop, Inc - (PA) (19,239); Little River Electric Coop Inc (15,581); City of Lompoc - (CA) (15,278); Truckee Donner P U D (14,859); Sangre De Cristo Elec Assn Inc (14,818); Town of Wakefield - (MA) (14,219); City of Banning - (CA) (13,506); Socorro Electric Coop, Inc (13,194); Ocmulgee Electric Member Corp (13,160); BARC Electric Coop Inc (13,117); Irwin Electric Membership Corp (12,889); Pioneer Electric Coop, Inc - (AL) (12,883); Eau Claire Electric Coop (12,881); Parke County Rural E M C (12,663); City of Ashland - (OR) (12,535)
+
+=== UNMATCHED COUNTY NAMES ===
+[('AK', 'Not Applicable'), ('AS', 'Rose Island'), ('AS', 'Swains Island')]
+
+=== SGIG UNMATCHED (first 25) ===
+  M2M Communications [CA] City of Colton - (CA) [4003] 60 | City of Ukiah - (CA) [19397] 54 | Surprise Valley Electrification [18260] 50
+  Duke Energy Business Services [IN] Duke Energy Indiana, LLC [15470] 86 | Duke Energy Carolinas, LLC [5416] 86 | Duke Energy Ohio Inc [3542] 86
+  FirstEnergy Services Corporation [NJ] FirstEnergy Pennsylvania Electric Co [66101] 68 | City of Niles - (OH) [13602] 60 | TerraForm US Energy Services, LLC [60981] 59
+  Golden Spread Electric Cooperative, Inc. [TX] City of Brady - (TX) [2135] 60 | City of Gonzales - (TX) [7370] 56 | City of Coleman - (TX) [3923] 55
+  Indianapolis Power & Light Company [IN] Town of Paoli - (IN) [14435] 72 | Western Indiana Energy REMC [25295] 63 | Northern Indiana Pub Serv Co [13756] 63
+  Vineyard Power [MA] NSTAR Electric Company [54913] 54 | Town of Groveland - (MA) [7723] 47 | TerraForm US Energy Services, LLC [60981] 42
+  Progress Energy Service Company [FL] South Carolina Public Service Authority [17543] 86 | Duke Energy Progress - (NC) [3046] 72 | TerraForm US Energy Services, LLC [60981] 65
+  Southern Company Services, Inc. [AL] Southern Rivers Energy [10624] 81 | Southern Pine Electric Cooperative [17647] 73 | Beaches Energy Services [9616] 67
+  Southwest Transmission Cooperative, Inc. [AZ] UNS Electric, Inc [19728] 60 | Southern California Edison Co [17609] 54 | Tesla Inc. [57313] 54
+  Westar Energy [KS] WAPA-- Western Area Power Administration [27000] 75 | Western Coop Electric Assn Inc [20476] 75 | Midwest Energy Inc - (KS) [12524] 62
+  Pacific Northwest Generating Cooperative [ID] Sierra Pacific Power Co [17166] 86 | NorthWestern Energy LLC - (MT) [12825] 75 | PacifiCorp [14354] 74
+  Reliant Energy Retail Services, LLC [TX] United Electric Coop Service Inc - (TX) [19490] 65 | Texas A&M, Utilities & Energy Services [58113] 63 | Nueces Electric Cooperative [13830] 60
+  Sioux Valley Southwestern Electric Cooperative, Inc. [MN] City of Sioux Falls - (SD) [17265] 86 | Minnesota Valley Electric Coop [12651] 86 | Southeastern Electric Coop Inc - (SD) [19293] 82
+  Honeywell International, Inc. [CA] Bonneville Power Administration [1738] 62 | Tesla Inc. [57313] 54 | City of Corona - (CA) [4390] 54
+  Qualcomm Atheros, Inc. [CA] City of Palo Alto - (CA) [14401] 60 | City of Vernon - (CA) [19798] 54 | Gulf Coast Electric Coop, Inc [7785] 54
+  Iowa Association of Municipal Utilities [IA] Southwest Iowa Rural Elec Coop [49986] 86 | Waverly Municipal Elec Utility - (IA) [20214] 86 | Rock Rapids Municipal Utility - (IA) [16206] 86
+  American Transmission Company [WI] Village of Merrillan - (WI) [12336] 64 | Wisconsin Power & Light Co [20856] 60 | Wisconsin Electric Power Co [20847] 60
+  American Transmission Company [WI] Village of Merrillan - (WI) [12336] 64 | Wisconsin Power & Light Co [20856] 60 | Wisconsin Electric Power Co [20847] 60
+  Entergy Services, Inc. [AR] United Electric Coop Service Inc - (TX) [19490] 73 | Entergy Texas Inc. [55937] 69 | Entergy New Orleans, LLC [13478] 69
+  ISO-New England [CT] Town of Ashland [906] 65 | Town of Groveland - (MA) [7723] 64 | Town of Madison - (ME) [11477] 61
+  New York Independent System Operator, Inc. [NY] New York State Elec & Gas Corp [13511] 86 | Village of Greene - (NY) [7624] 60 | Village of Penn Yan - (NY) [14700] 56
+  PJM Interconnection, LLC [IL] Village of Minster - (OH) [12660] 77 | M J M Electric Cooperative Inc [8824] 68 | Village of Union City - (MI) [19432] 68
+  Western Electricity Coordinating Council [AZ] City of Electra - (TX) [5744] 77 | City of Weiser - (ID) [20297] 75 | Southwestern Electric Coop Inc - (NM) [17715] 66
+  Whirlpool Corporation [MI] Hillsdale Board of Public Wks [8631] 55 | City of Lowell - (MI) [11268] 49 | Wolverine Power Supply Coop [20910] 45
+
+Wrote /Users/abhinavagastya/.bob/playground/us-utility-map/US-Utility-Map.html: 4.8 MB
+Built 2026-12-01 15:22 in 22s

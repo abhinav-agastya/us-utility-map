@@ -1,0 +1,564 @@
+"use strict";
+
+/* =====================================================================================
+   CONFIG - endpoints, colours, thresholds, labels. Edit here only.
+   (The segment and size thresholds mirror build_data.py; the page recomputes them live from THIS block.)
+   ===================================================================================== */
+const CONFIG = {
+  map: {
+    center: [39.5, -98.35], zoom: 4, minZoom: 3, maxZoom: 8,           // zoom 8 = regional level; no street detail
+    // CARTO Positron returns an "API KEY REQUIRED" tile to anonymous requests, so keyless Esri Light Gray is the default.
+    basemapUrl: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+    basemapAttribution: "Tiles &copy; Esri &mdash; Esri, DeLorme, NAVTEQ"
+  },
+  views: {   // zoom buttons: [[south, west], [north, east]]
+    "Contiguous US": [[24.5, -125.0], [49.6, -66.5]],
+    "Alaska":        [[51.0, -171.0], [71.8, -129.0]],
+    "Hawaii":        [[18.7, -160.4], [22.4, -154.6]],
+    "Puerto Rico":   [[17.8, -67.4], [18.6, -65.1]]
+  },
+  territory: { outline: "#5b6573", outlineWeight: 0.5, approxDash: "4 3" },
+  hover: { color: "#111827", weight: 2.4 },                 // outline of the whole territory under the cursor
+  selected: { color: "#2563eb", weight: 3 },                // outline of the utility(ies) shown in the card
+  noDataColor: "#d5dae0",
+  gridInfoUrl: "https://www.gridinfo.com",
+
+  // ---- ICP segments (fractions). Order = legend order. Priority segments are drawn strongest. ----
+  icp: {
+    ami_high: 0.80,                  // AMI >= 80%                          -> Refresh due / Recent AMI
+    refresh_first_crossed_by: 2014,  // ...and AMI first passed 50% in or before this year (or a DOE SGIG AMI grant) -> Refresh due
+    mid_min: 0.20,                   // AMI 20-80%                          -> Mid-rollout (wins over Greenfield where they overlap)
+    greenfield_nonami_min: 0.50      // AMI < 20% and AMR + manual >= 50%   -> Greenfield
+  },
+  segments: [
+    { key: "Greenfield",  color: "#d55e00", priority: true,  fill: 0.80 },   // Okabe-Ito vermillion
+    { key: "Refresh due", color: "#6a3d9a", priority: true,  fill: 0.80 },   // deep purple
+    { key: "Mid-rollout", color: "#f2cc5c", priority: false, fill: 0.55 },
+    { key: "Recent AMI",  color: "#8fb0cc", priority: false, fill: 0.55 },
+    { key: "No data",     color: "#d5dae0", priority: false, fill: 0.55 }
+  ],
+  // ---- AMI penetration bands: upper bound (exclusive, last one inclusive) + sequential blue ramp ----
+  amiBands: [
+    { max: 0.25, color: "#dbe9f7", label: "0\u201325%" },
+    { max: 0.50, color: "#93bde3", label: "25\u201350%" },
+    { max: 0.80, color: "#4a8bc8", label: "50\u201380%" },
+    { max: 1.01, color: "#1b4f8f", label: "80\u2013100%" }
+  ],
+  amiFill: 0.72,
+  // ---- size bands by total meters ----
+  size: { small_max: 50000, large_min: 500000 },
+  sizes: ["Small", "Mid", "Large"],
+  // ---- ownership chips: EIA ownership types grouped into plain labels ("Other" has no chip) ----
+  ownership: [
+    { key: "Investor-owned", types: ["Investor-Owned"] },
+    { key: "Co-op",          types: ["Cooperative"] },
+    { key: "Municipal",      types: ["Municipal"] },
+    { key: "Public power",   types: ["Political Subdivision", "State", "Federal"] }
+  ],
+  otherOwnership: "Other",
+  meterColors: { ami: "#1b4f8f", amr: "#e8a838", manual: "#aab3bf" }   // meter-mix bar
+};
+
+// State FIPS-free list: postal code -> name
+const STATE_NAME = {AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"District of Columbia",
+  FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",
+  MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",
+  NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",
+  SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",
+  WI:"Wisconsin",WY:"Wyoming",PR:"Puerto Rico"};
+
+/* =====================================================================================
+   Small helpers
+   ===================================================================================== */
+const $ = id => document.getElementById(id);
+const fmt = n => (n == null || isNaN(n)) ? "n/a" : Math.round(n).toLocaleString("en-US");
+const fmtBig = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e4 ? Math.round(n / 1e3) + "K" : fmt(n);
+const pct = x => x == null || isNaN(x) ? "n/a" : Math.round(x * 100) + "%";
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const segCfg = key => CONFIG.segments.find(s => s.key === key);
+
+// Tiny DOM builder: h("div", {class:"x"}, child, "text", ...). Text is never parsed as HTML.
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v; else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+}
+// CSV (RFC 4180): parse to rows of strings / serialise rows (BOM added so Excel reads UTF-8)
+function parseCSV(text) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(f); f = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(f); f = ""; rows.push(row); row = []; }
+    else f += c;
+  }
+  if (f !== "" || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(x => x !== ""));
+}
+const toCSV = rows => "\ufeff" + rows.map(r => r.map(v => { v = v == null ? "" : String(v); return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(",")).join("\r\n") + "\r\n";
+function download(name, text) {
+  const a = h("a", { href: URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" })), download: name });
+  document.body.append(a); a.click(); a.remove();
+}
+// External link that opens in a new tab (http:// is added when a website value has no scheme)
+function link(href, text) {
+  const url = /^https?:\/\//i.test(href) ? href : "http://" + href;
+  return h("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, text);
+}
+
+/* =====================================================================================
+   Data + derived fields
+   ===================================================================================== */
+let META = {}, UT = {}, UTL = [], TF = [];            // meta, utilities by id, utility list, territory features (largest first)
+const TFBY = new Map();                               // eia id -> territory feature
+const NOTES = new Map();                              // eia id -> ami_generation from notes.csv (the only notes field the page uses)
+
+const hasDetail = u => u.filing_form === "861" && u.total_meters > 0;     // AMI % is only reliable for full-form filers
+function segmentOf(u) {                                                   // ICP segment from the thresholds in CONFIG.icp
+  const I = CONFIG.icp;
+  if (!hasDetail(u)) return "No data";
+  if (u.ami_pct >= I.ami_high) {
+    const f = u.first_year_ami_over_50pct;
+    return ((f != null && f <= I.refresh_first_crossed_by) || u.sgig_ami) ? "Refresh due" : "Recent AMI";
+  }
+  if (u.ami_pct >= I.mid_min) return "Mid-rollout";
+  return (u.amr_pct + u.std_pct >= I.greenfield_nonami_min) ? "Greenfield" : "Mid-rollout";
+}
+const sizeOf = n => n < CONFIG.size.small_max ? "Small" : n < CONFIG.size.large_min ? "Mid" : "Large";
+const ownOf = t => (CONFIG.ownership.find(o => o.types.includes(t)) || { key: CONFIG.otherOwnership }).key;
+const bandOf = p => CONFIG.amiBands.find(b => p < b.max) || CONFIG.amiBands.at(-1);
+
+// One-line, plain-English reason for the segment (shown on the card)
+function segReason(u) {
+  const y = META.data_year, f = u.first_year_ami_over_50pct, I = CONFIG.icp;
+  switch (u.seg) {
+    case "Greenfield":  return pct(u.amr_pct + u.std_pct) + " of meters are still drive-by (AMR) or manual, and only " + pct(u.ami_pct) + " are smart (AMI).";
+    case "Mid-rollout": return pct(u.ami_pct) + " of meters are smart (AMI): a rollout is under way.";
+    case "Refresh due":
+      if (f != null && f <= I.refresh_first_crossed_by)
+        return u.first_year_censored ? "AMI was already above 50% in " + f + " (the first year on record), so meters are at least " + (y - f) + " years old."
+                                     : "AMI reached 50% in " + f + ", so meters are about " + (y - f) + " years old.";
+      return "It received a DOE Smart Grid grant for AMI (around 2010), so its first smart meters are probably over 10 years old.";
+    case "Recent AMI":  return f != null ? "AMI reached 50% in " + f + ", so meters are about " + (y - f) + " years old." : "AMI is above " + pct(I.ami_high) + " and was rolled out recently.";
+    default:            return "Short-form filer or no meter breakdown reported to EIA, so no segment can be estimated.";
+  }
+}
+// Legend wording per segment, built from the thresholds
+function segHelp(key) {
+  const I = CONFIG.icp, c = I.refresh_first_crossed_by;
+  return ({
+    "Greenfield":  "Mostly drive-by (AMR) or manual meters; little smart metering yet.",
+    "Refresh due": "AMI " + pct(I.ami_high) + "+ and first passed 50% in " + c + " or earlier (or a DOE AMI grant): meters are ageing.",
+    "Mid-rollout": "AMI is " + pct(I.mid_min) + "\u2013" + pct(I.ami_high) + ": a rollout is under way.",
+    "Recent AMI":  "AMI " + pct(I.ami_high) + "+ and first passed 50% after " + c + ": newer meters.",
+    "No data":     "Short-form filer or no meter data."
+  })[key];
+}
+
+function parseNotes(text) {                      // notes.csv -> only eia_id + ami_generation are used
+  const rows = parseCSV(String(text || "").replace(/^\ufeff/, ""));
+  if (rows.length < 2) return;
+  const head = rows[0].map(s => s.trim().toLowerCase()), iId = head.indexOf("eia_id"), iGen = head.indexOf("ami_generation");
+  if (iId < 0 || iGen < 0) return;
+  for (const r of rows.slice(1)) { const id = String(parseInt(r[iId], 10)), g = (r[iGen] || "").trim(); if (id !== "NaN" && g) NOTES.set(id, g); }
+}
+function prepare() {
+  META = window.UTILITIES_DATA.meta; UT = window.UTILITIES_DATA.utilities; UTL = Object.values(UT);
+  parseNotes(window.NOTES_CSV);
+  for (const u of UTL) {
+    u.id = String(u.eia_id);
+    u.seg = segmentOf(u); u.size = sizeOf(u.total_meters); u.own = ownOf(u.ownership_type);
+    u.parentKey = u.holding_key; u.parentName = u.holding_company || u.name;
+    u.ami2 = NOTES.get(u.id) === "AMI 2.0";
+  }
+  // territory features, largest first so small ones are drawn (and hit-tested) on top
+  TF = (window.TERRITORIES_DATA.features || []).filter(f => UT[String(f.properties.i)]).sort((a, b) => b.properties.ar - a.properties.ar);
+  for (const f of TF) { f.meta = { id: String(f.properties.i), approx: !!f.properties.a, hidden: false }; TFBY.set(f.meta.id, f); UT[f.meta.id].terr = f; }
+}
+
+/* =====================================================================================
+   Application state
+   ===================================================================================== */
+const S = {
+  state: "", seg: new Set(), size: new Set(), own: new Set(),     // filters (an empty set = no restriction)
+  colorBy: "ami",                                                 // ami | icp
+  sel: [],                                                        // utility ids outlined as selected
+  tab: "card", sort: { key: "meters", dir: -1 }
+};
+function passes(u) {
+  return (!S.state || (u.states || []).includes(S.state))
+    && (!S.seg.size || S.seg.has(u.seg))
+    && (!S.size.size || S.size.has(u.size))
+    && (!S.own.size || S.own.has(u.own));
+}
+
+/* =====================================================================================
+   Map
+   ===================================================================================== */
+const map = L.map("map", { minZoom: CONFIG.map.minZoom, maxZoom: CONFIG.map.maxZoom, zoomSnap: 0.5, zoomControl: true })
+  .setView(CONFIG.map.center, CONFIG.map.zoom);
+L.tileLayer(CONFIG.map.basemapUrl, { attribution: CONFIG.map.basemapAttribution, maxZoom: CONFIG.map.maxZoom }).addTo(map);
+map.createPane("hoverPane").style.zIndex = 450; map.getPane("hoverPane").style.pointerEvents = "none";
+const renderer = L.canvas({ padding: 0.3 });
+const hoverRenderer = L.canvas({ pane: "hoverPane", padding: 0.3 });      // outlines of hovered / selected territories
+
+const tip = L.tooltip({ direction: "top", offset: [0, -6], opacity: 1, className: "ut-tip" });   // one shared tooltip
+const showTip = (latlng, html) => { tip.setContent(html).setLatLng(latlng); if (!map.hasLayer(tip)) tip.addTo(map); };
+const hideTip = () => { if (map.hasLayer(tip)) map.removeLayer(tip); };
+
+/* ---- zoom buttons (Contiguous US, Alaska, Hawaii, Puerto Rico) ---- */
+map.addControl(new (L.Control.extend({
+  options: { position: "topleft" },
+  onAdd() {
+    const d = L.DomUtil.create("div", "insets leaflet-control");
+    for (const [label, bounds] of Object.entries(CONFIG.views)) { const b = h("button", { type: "button" }, label); b.onclick = () => map.fitBounds(bounds); d.append(b); }
+    L.DomEvent.disableClickPropagation(d);
+    return d;
+  }
+}))());
+/* ---- legend (bottom-left, rebuilt for the current colour mode) ---- */
+const legendCtl = L.control({ position: "bottomleft" });
+legendCtl.onAdd = () => { const d = L.DomUtil.create("div", "legend leaflet-control"); d.id = "legend"; L.DomEvent.disableClickPropagation(d); return d; };
+legendCtl.addTo(map);
+
+/* =====================================================================================
+   Colour modes
+   ===================================================================================== */
+function fillOf(u) {                                       // -> { color, opacity } for the current colour mode
+  if (S.colorBy === "icp") { const s = segCfg(u.seg); return { color: s.color, opacity: s.fill }; }
+  return hasDetail(u) ? { color: bandOf(u.ami_pct).color, opacity: CONFIG.amiFill } : { color: CONFIG.noDataColor, opacity: 0.6 };
+}
+function renderLegend() {
+  const box = $("legend"), sw = c => h("span", { class: "dot", style: "background:" + c + ";border:1px solid rgba(0,0,0,.12)" });
+  if (S.colorBy === "ami") {
+    box.replaceChildren(h("h4", {}, "AMI penetration"), h("div", { class: "sub" }, "Share of a utility\u2019s meters that are smart (AMI)"),
+      ...CONFIG.amiBands.map(b => h("div", { class: "row" }, sw(b.color), b.label)),
+      h("div", { class: "row" }, sw(CONFIG.noDataColor), "No data"));
+  } else {
+    box.replaceChildren(h("h4", {}, "ICP segment"), h("div", { class: "sub" }, "Where a smart-meter sale is most likely (estimated)"),
+      ...CONFIG.segments.map(s => h("div", { class: "row" }, sw(s.color), h("div", {}, h("b", {}, s.key), h("small", {}, segHelp(s.key))))));
+  }
+  box.append(h("div", { class: "dash" }, h("span", { style: "width:16px;border-top:2px dashed #5b6573;display:inline-block" }), "Dashed outline = approximate shape"));
+}
+
+/* =====================================================================================
+   Territory layer: ONE shape per utility, big first / small on top, translucent so overlaps stay visible
+   ===================================================================================== */
+let terrLayer = null, hoverLayer = null, selLayer = null;
+function terrStyle(f) {
+  const m = f.meta, T = CONFIG.territory;
+  if (m.hidden) return { stroke: false, fill: false };
+  const c = fillOf(UT[m.id]);
+  return { fillColor: c.color, fillOpacity: c.opacity, color: T.outline, weight: T.outlineWeight, opacity: 0.8, dashArray: m.approx ? T.approxDash : null };
+}
+function buildTerritories() {
+  terrLayer = L.geoJSON({ type: "FeatureCollection", features: TF }, { renderer, style: terrStyle, interactive: false }).addTo(map);
+}
+function setOutline(kind, ids) {                          // outline-only overlay (hover / selection) for a list of utility ids
+  const cur = kind === "hover" ? hoverLayer : selLayer;
+  if (cur) map.removeLayer(cur);
+  const feats = ids.map(i => TFBY.get(String(i))).filter(f => f && !f.meta.hidden), st = kind === "hover" ? CONFIG.hover : CONFIG.selected;
+  const next = feats.length ? L.geoJSON({ type: "FeatureCollection", features: feats }, { renderer: hoverRenderer, interactive: false,
+    style: () => ({ fill: false, color: st.color, weight: st.weight, opacity: 1 }) }).addTo(map) : null;
+  if (kind === "hover") hoverLayer = next; else selLayer = next;
+}
+
+/* ---- hit testing: bbox first, then Turf point-in-polygon. Smallest territory (drawn last) comes first. ---- */
+function hitsAt(latlng, topOnly) {
+  const x = latlng.lng, y = latlng.lat, pt = [x, y], out = [];
+  for (let i = TF.length - 1; i >= 0; i--) {
+    const f = TF[i];
+    if (f.meta.hidden) continue;
+    const b = f.properties.b;
+    if (x < b[0] || x > b[2] || y < b[1] || y > b[3]) continue;
+    let inside = false;
+    try { inside = turf.booleanPointInPolygon(pt, f); } catch (e) { /* skip a malformed shape */ }
+    if (inside) { out.push(UT[f.meta.id]); if (topOnly) break; }
+  }
+  return out;
+}
+const tipHtml = (u, more) => "<b>" + esc(u.name) + '</b><br><span class="t">' + (hasDetail(u) ? "AMI " + pct(u.ami_pct) : "AMI n/a") + " &middot; " + fmt(u.total_meters) + " meters</span><br>"
+  + esc(u.seg) + ' <span class="est">est.</span>' + (more > 0 ? ' <span class="t">&middot; +' + more + " more here</span>" : "");
+let hoverBusy = false, lastHoverId = null;
+map.on("mousemove", e => {
+  if (hoverBusy) return;
+  hoverBusy = true;
+  requestAnimationFrame(() => {
+    hoverBusy = false;
+    const all = hitsAt(e.latlng), top = all[0];
+    if (!top) { lastHoverId = null; setOutline("hover", []); hideTip(); return; }
+    if (top.id !== lastHoverId) { lastHoverId = top.id; setOutline("hover", [top.id]); }   // outline the WHOLE territory under the cursor
+    showTip(e.latlng, tipHtml(top, all.length - 1));
+  });
+});
+map.on("mouseout", () => { lastHoverId = null; setOutline("hover", []); hideTip(); });
+map.on("click", e => showTerritoriesAt(e.latlng));
+
+/* =====================================================================================
+   applyFilters: the single entry point after any filter / colour change
+   ===================================================================================== */
+function applyFilters() {
+  for (const f of TF) f.meta.hidden = !passes(UT[f.meta.id]);
+  terrLayer.eachLayer(l => l.setStyle(terrStyle(l.feature)));
+  setOutline("sel", S.sel);
+  renderLegend(); renderKpis();
+  if (S.tab === "list") renderList();
+}
+
+/* =====================================================================================
+   KPI tiles: for whatever the filters currently show (the list table uses the same passes())
+   ===================================================================================== */
+function kpiStats() {
+  const o = { n: 0, meters: 0, amiM: 0, detailM: 0, priority: 0 };
+  for (const u of UTL) if (passes(u)) {
+    o.n++; o.meters += u.total_meters;
+    if (hasDetail(u)) { o.amiM += u.ami; o.detailM += u.total_meters; }
+    if (u.seg === "Greenfield" || u.seg === "Refresh due") o.priority += u.total_meters;
+  }
+  return o;
+}
+function renderKpis() {
+  const o = kpiStats(), avg = o.detailM ? o.amiM / o.detailM : null;
+  const tile = (id, label, value, raw, tip) => { const t = h("div", { class: "kpi", title: tip, "data-id": id, "data-v": raw == null ? "" : String(raw) }, h("div", { class: "l" }, label), h("div", { class: "v" }, value)); return t; };
+  $("kpis").replaceChildren(
+    tile("n", "Utilities", fmt(o.n), o.n, "Utilities matching the filters"),
+    tile("meters", "Total meters", fmtBig(o.meters), o.meters, fmt(o.meters) + " meters"),
+    tile("ami", "Average AMI % (meter-weighted)", avg == null ? "n/a" : pct(avg), avg, "Smart meters \u00f7 all meters, over utilities that report a meter breakdown"),
+    tile("priority", "Meters in Greenfield + Refresh due", fmtBig(o.priority), o.priority, fmt(o.priority) + " meters"));
+}
+
+/* =====================================================================================
+   Top bar: search, state, chips, reset
+   ===================================================================================== */
+function fitToUtilities(list, pad = 40) {
+  const b = L.latLngBounds([]);
+  for (const u of list) if (u.terr) { const x = u.terr.properties.b; b.extend([[x[1], x[0]], [x[3], x[2]]]); }
+  if (b.isValid()) map.fitBounds(b, { padding: [pad, pad], maxZoom: CONFIG.map.maxZoom });
+}
+function makeChips(boxId, setName, items) {
+  const box = $(boxId);
+  for (const it of items) {
+    const b = h("button", { type: "button", class: "chip", "aria-pressed": "false", title: it.title || null, "data-key": it.key },
+      it.color ? h("span", { class: "dot", style: "background:" + it.color }) : null, it.key);
+    b.onclick = () => {
+      const set = S[setName]; set.has(it.key) ? set.delete(it.key) : set.add(it.key);
+      syncChips(); applyFilters();
+    };
+    box.append(b);
+  }
+}
+function syncChips() {
+  for (const [boxId, setName] of [["gSeg", "seg"], ["gSize", "size"], ["gOwn", "own"]])
+    $(boxId).querySelectorAll(".chip").forEach(b => { const on = S[setName].has(b.dataset.key); b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+}
+function resetFilters(refit = true) {
+  S.state = ""; S.seg.clear(); S.size.clear(); S.own.clear();
+  $("stateSel").value = ""; syncChips(); applyFilters();
+  if (refit) map.fitBounds(CONFIG.views["Contiguous US"]);
+}
+function setupControls() {
+  const sel = $("stateSel");
+  const present = [...new Set(UTL.flatMap(u => u.states || []))].filter(s => STATE_NAME[s]).sort((a, b) => STATE_NAME[a].localeCompare(STATE_NAME[b]));
+  for (const st of present) sel.append(h("option", { value: st }, STATE_NAME[st]));
+  sel.onchange = () => {
+    S.state = sel.value; applyFilters();
+    if (S.state) fitToUtilities(UTL.filter(passes), 20); else map.fitBounds(CONFIG.views["Contiguous US"]);
+  };
+  const I = CONFIG.icp, Z = CONFIG.size;
+  makeChips("gSeg", "seg", CONFIG.segments.filter(s => s.key !== "No data").map(s => ({ key: s.key, color: s.color, title: segHelp(s.key) })));
+  makeChips("gSize", "size", [{ key: "Small", title: "Under " + fmtBig(Z.small_max) + " meters" }, { key: "Mid", title: fmtBig(Z.small_max) + " to " + fmtBig(Z.large_min) + " meters" },
+    { key: "Large", title: fmtBig(Z.large_min) + "+ meters" }]);
+  makeChips("gOwn", "own", CONFIG.ownership.map(o => ({ key: o.key, title: o.types.join(" / ") })));
+  $("reset").onclick = () => resetFilters();
+  $("utilList").replaceChildren(...UTL.map(u => u.name).sort((a, b) => a.localeCompare(b)).map(n => h("option", { value: n })));
+  // colour-by: a two-option segmented toggle
+  const seg = $("colorSeg");
+  for (const [k, label] of [["ami", "AMI penetration"], ["icp", "ICP segment"]]) {
+    const b = h("button", { type: "button", "data-mode": k, class: k === S.colorBy ? "on" : "", "aria-pressed": k === S.colorBy }, label);
+    b.onclick = () => { S.colorBy = k; seg.querySelectorAll("button").forEach(x => { x.classList.toggle("on", x === b); x.setAttribute("aria-pressed", x === b); }); applyFilters(); };
+    seg.append(b);
+  }
+  // info popover
+  const info = $("info");
+  info.replaceChildren(h("ul", {},
+    h("li", {}, h("b", {}, "Sources: "), "EIA-861 utility surveys, HIFLD Open / ORNL service territories, DOE Smart Grid Investment Grants."),
+    h("li", {}, h("b", {}, "Data year: "), META.data_year + " (AMI history from " + META.history_from + ")."),
+    h("li", {}, h("b", {}, "Territories are approximate: "), "simplified shapes that overlap, so one click can list several utilities."),
+    h("li", {}, h("b", {}, "AMI % "), "= smart meters \u00f7 all meters. Short-form filers report no meter mix and show as \u201cNo data\u201d."),
+    h("li", {}, h("b", {}, "Segments are estimates "), "from EIA data (marked \u201cest.\u201d), not confirmed vendor facts.")));
+  const setInfo = open => { info.hidden = !open; $("infoBtn").setAttribute("aria-expanded", open); };
+  $("infoBtn").onclick = ev => { ev.stopPropagation(); setInfo(info.hidden); };
+  document.addEventListener("click", ev => { if (!info.hidden && !info.contains(ev.target)) setInfo(false); });
+  document.addEventListener("keydown", ev => { if (ev.key === "Escape") setInfo(false); });
+}
+/* ---- search: find by name, zoom to the territory, open the card ---- */
+function findUtility(q) {
+  q = q.trim().toLowerCase();
+  if (!q) return null;
+  const exact = UTL.filter(u => u.name.toLowerCase() === q);
+  return (exact.length ? exact : UTL.filter(u => u.name.toLowerCase().includes(q))).sort((a, b) => b.total_meters - a.total_meters)[0] || null;   // biggest match wins
+}
+$("search").addEventListener("change", () => {
+  const q = $("search").value, u = findUtility(q);
+  if (!q.trim()) return;
+  if (!u) return showPanel(h("div", { class: "hintbox" }, h("b", {}, "No utility found"), "Nothing matches \u201c" + q + "\u201d."));
+  if (!passes(u)) resetFilters(false);                      // never search into an empty map: clear the filters first
+  showUtility(u, true);
+});
+
+/* =====================================================================================
+   Side panel: card / list tabs
+   ===================================================================================== */
+const panel = $("panelInner");
+let lastNodes = [];
+function markTab(t) {
+  S.tab = t;
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  $("main").classList.toggle("wide", t === "list");
+  setTimeout(() => map.invalidateSize(), 120);
+}
+function setTab(t) { markTab(t); if (t === "list") renderList(); else panel.replaceChildren(...lastNodes); }
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => setTab(b.dataset.tab));
+function showPanel(...kids) {                               // card-type content always lives on the "Utility" tab
+  lastNodes = kids.flat(Infinity).filter(Boolean);
+  if (S.tab !== "card") markTab("card");
+  panel.replaceChildren(...lastNodes); panel.scrollTop = 0;
+  if (matchMedia("(max-width: 860px)").matches) $("panel").scrollIntoView({ block: "nearest" });
+}
+function select(ids, zoom) {
+  S.sel = ids; setOutline("sel", ids);
+  if (zoom) fitToUtilities(ids.map(i => UT[i]));
+}
+
+/* ---- the utility card ---- */
+const segBadge = u => h("span", { class: "badge seg", title: segHelp(u.seg) }, h("span", { class: "dot", style: "background:" + segCfg(u.seg).color }), u.seg, h("span", { class: "est" }, "est."));
+function meterMix(u) {
+  if (!hasDetail(u)) return h("div", { class: "oneline" }, "No meter breakdown reported (short-form filer).");
+  const t = u.total_meters, C = CONFIG.meterColors;
+  const parts = [["Smart meters (AMI)", u.ami, C.ami, "#fff"], ["Drive-by / AMR", u.amr, C.amr, "#1f2933"], ["Manual", u.standard, C.manual, "#1f2933"]];
+  return h("div", {},
+    h("div", { class: "mix" }, parts.map(([name, n, bg, fg]) => n > 0 ? h("span", { style: `width:${n / t * 100}%;background:${bg};color:${fg}`, title: name + ": " + fmt(n) + " meters" }, n / t >= 0.08 ? pct(n / t) : "") : null)),
+    h("div", { class: "mixkey" }, parts.map(([name, n, bg]) => h("span", {}, h("span", { class: "dot", style: "background:" + bg }), name + (n > 0 && n / t < 0.08 ? " " + pct(n / t) : "")))));
+}
+function amiChart(u) {                                      // AMI % over time: 2013 .. latest, latest value labelled
+  const hist = u.ami_history || {}, ys = Object.keys(hist).map(Number).sort((a, b) => a - b);
+  if (!hasDetail(u) || ys.length < 2) return h("div", { class: "oneline" }, "No AMI history reported.");
+  const W = 340, H = 120, L0 = 32, R0 = 40, T0 = 10, B0 = 20, y0 = ys[0], y1 = ys.at(-1);
+  const px = y => L0 + (W - L0 - R0) * (y - y0) / (y1 - y0), py = v => T0 + (H - T0 - B0) * (1 - clamp(v));
+  const NS = "http://www.w3.org/2000/svg", el = (n, a, txt) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; return e; };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": "AMI % over time" });
+  for (const g of [0, 0.5, 1]) { svg.append(el("line", { x1: L0, x2: W - R0, y1: py(g), y2: py(g), stroke: "#e4e7ec" }), el("text", { x: L0 - 5, y: py(g) + 3.5, "text-anchor": "end", "font-size": 10, fill: "#667085" }, pct(g))); }
+  svg.append(el("polyline", { points: ys.map(y => px(y) + "," + py(hist[y])).join(" "), fill: "none", stroke: CONFIG.meterColors.ami, "stroke-width": 2.2, "stroke-linejoin": "round" }));
+  for (const y of ys) svg.append(el("circle", { cx: px(y), cy: py(hist[y]), r: y === y1 ? 3.6 : 2, fill: CONFIG.meterColors.ami }, null));
+  svg.append(el("text", { x: px(y1) + 7, y: py(hist[y1]) + 4, "font-size": 12, "font-weight": 700, fill: CONFIG.meterColors.ami }, pct(hist[y1])),
+             el("text", { x: px(y0), y: H - 5, "text-anchor": "start", "font-size": 10, fill: "#667085" }, y0), el("text", { x: px(y1), y: H - 5, "text-anchor": "end", "font-size": 10, fill: "#667085" }, y1));
+  return svg;
+}
+function parentBlock(u) {
+  const others = UTL.filter(x => x.parentKey === u.parentKey && x.id !== u.id).sort((a, b) => b.total_meters - a.total_meters);
+  return [h("div", {}, h("b", {}, u.parentName)),
+    others.length ? h("div", { class: "plist" }, others.map(o => {
+      const b = h("button", { type: "button", class: "prow" }, h("span", { class: "nm" }, o.name), h("span", { class: "n" }, fmtBig(o.total_meters)), h("span", { class: "n" }, hasDetail(o) ? pct(o.ami_pct) : "n/a"));
+      b.onclick = () => showUtility(o, true); return b;
+    })) : h("div", { class: "oneline" }, "No other utilities under this parent.")];
+}
+function showUtility(u, zoom, back) {
+  select([u.id], zoom);
+  const states = (u.states || []).join(", ") || "\u2013";
+  showPanel(
+    back ? (() => { const b = h("button", { type: "button", class: "back" }, "\u2190 " + back.length + " utilities here"); b.onclick = () => showChoice(back); return b; })() : null,
+    h("h2", {}, u.name),
+    h("div", { class: "badges" }, h("span", { class: "badge" }, u.own), h("span", { class: "badge" }, u.size), segBadge(u), u.ami2 ? h("span", { class: "badge conf" }, "AMI 2.0 (confirmed)") : null),
+    h("div", { class: "oneline" }, states + " \u00b7 " + fmt(u.customers) + " customers \u00b7 " + fmt(u.total_meters) + " meters"),
+    h("h3", {}, "Meter mix"), meterMix(u),
+    h("h3", {}, "AMI % over time"), amiChart(u),
+    h("h3", {}, "Why this segment"), h("div", { class: "why" }, segReason(u)),
+    h("h3", {}, "Parent company"), parentBlock(u),
+    h("h3", {}, "Links"), h("div", { class: "links" }, u.website ? link(u.website, "Website") : null, link(CONFIG.gridInfoUrl, "Look up on GridInfo")));
+}
+/* ---- click: several overlapping territories -> a short list to pick from ---- */
+function showChoice(hits) {
+  select(hits.map(u => u.id), false);
+  showPanel(h("h2", {}, hits.length + " utilities here"), h("div", { class: "oneline", style: "margin-bottom:12px" }, "Territories overlap at this spot. Pick one:"),
+    hits.map(u => { const b = h("button", { type: "button", class: "pick" }, h("b", {}, u.name), h("small", {}, h("span", { class: "dot", style: "background:" + segCfg(u.seg).color }), u.seg + " \u00b7 " + fmt(u.total_meters) + " meters"));
+      b.onclick = () => showUtility(u, false, hits); return b; }));
+}
+function showTerritoriesAt(latlng) {
+  const hits = hitsAt(latlng).sort((a, b) => b.total_meters - a.total_meters);
+  if (hits.length === 1) showUtility(hits[0], false);
+  else if (hits.length > 1) showChoice(hits);
+  else { select([], false); showPanel(h("div", { class: "hintbox" }, h("b", {}, "No utility territory here"), "Try another spot, or reset the filters.")); }
+}
+
+/* =====================================================================================
+   List tab: the utilities passing the filters (same passes() as the KPI tiles and the map)
+   ===================================================================================== */
+const COLS = [   // k = sort key, v = sort value, f = display text
+  { k: "name",    t: "Name",      v: u => u.name },
+  { k: "state",   t: "State",     v: u => (u.states || []).join(", ") },
+  { k: "own",     t: "Ownership", v: u => u.own },
+  { k: "size",    t: "Size",      v: u => CONFIG.sizes.indexOf(u.size), f: u => u.size },
+  { k: "meters",  t: "Meters",    n: 1, v: u => u.total_meters, f: u => fmt(u.total_meters) },
+  { k: "ami",     t: "AMI %",     n: 1, v: u => hasDetail(u) ? u.ami_pct : -1, f: u => hasDetail(u) ? pct(u.ami_pct) : "\u2013" },
+  { k: "segment", t: "Segment",   v: u => CONFIG.segments.findIndex(s => s.key === u.seg), f: u => u.seg }
+];
+function listRows() {
+  const col = COLS.find(c => c.k === S.sort.key) || COLS[4];
+  return UTL.filter(passes).sort((a, b) => {
+    const x = col.v(a), y = col.v(b), c = typeof x === "number" ? x - y : String(x).localeCompare(String(y));
+    return (c || b.total_meters - a.total_meters) * S.sort.dir;
+  });
+}
+function renderList() {
+  const rows = listRows(), keep = panel.scrollTop;
+  const exp = h("button", { type: "button", class: "btn", id: "exportBtn" }, "Export CSV"); exp.onclick = exportCSV;
+  const head = h("tr", {}, COLS.map(c => {
+    const th = h("th", { class: c.n ? "n" : "", "data-k": c.k }, c.t + (S.sort.key === c.k ? (S.sort.dir > 0 ? " \u25b2" : " \u25bc") : ""));
+    th.onclick = () => { S.sort = { key: c.k, dir: S.sort.key === c.k ? -S.sort.dir : (c.n ? -1 : 1) }; renderList(); };
+    return th;
+  }));
+  const body = rows.map(u => {
+    const tr = h("tr", { "data-id": u.id }, COLS.map(c => h("td", { class: (c.n ? "n" : "") + (c.k === "name" ? " nm" : ""), title: c.k === "name" ? u.name : null },
+      c.k === "segment" ? [h("span", { class: "dot", style: "background:" + segCfg(u.seg).color }), " " + u.seg] : c.f ? c.f(u) : c.v(u))));
+    tr.onclick = () => showUtility(u, true);               // zoom to the territory and open its card
+    return tr;
+  });
+  panel.replaceChildren(h("div", { class: "toolbar" }, exp, h("span", { class: "muted", id: "listCount" }, rows.length.toLocaleString() + " utilities")),
+    h("div", { class: "scrollx" }, h("table", { class: "t" }, h("thead", {}, head), h("tbody", {}, body))));
+  panel.scrollTop = keep;
+}
+function exportCSV() {
+  const head = ["eia_id", "name", "states", "ownership", "size", "customers", "meters", "ami_pct", "amr_pct", "manual_pct", "segment", "parent_company", "data_year"];
+  const r1 = x => Math.round(x * 1000) / 10;
+  const rows = listRows().map(u => [u.eia_id, u.name, (u.states || []).join(" "), u.own, u.size, u.customers, u.total_meters,
+    hasDetail(u) ? r1(u.ami_pct) : "", hasDetail(u) ? r1(u.amr_pct) : "", hasDetail(u) ? r1(u.std_pct) : "", u.seg, u.parentName, META.data_year]);
+  download("utilities_" + (S.state || "US") + "_" + META.data_year + ".csv", toCSV([head, ...rows]));
+}
+
+/* =====================================================================================
+   Boot
+   ===================================================================================== */
+(function init() {
+  try {
+    if (!window.UTILITIES_DATA || !window.TERRITORIES_DATA) throw new Error("data missing - run build_data.py to embed it in this file");
+    prepare();
+    $("yearBadge").textContent = "Data year: " + META.data_year; $("footYear").textContent = META.data_year;
+    buildTerritories(); setupControls();
+    showPanel(h("div", { class: "hintbox" }, h("b", {}, "Click any area to see the utility."), "Hover for a quick look; use the filters above to narrow down."));
+    applyFilters();
+    map.fitBounds(CONFIG.views["Contiguous US"]);
+  } catch (e) {
+    console.error(e);
+    $("kpis").textContent = "Failed to load map data: " + e.message;
+  }
+})();
+</script>
+</body>
+</html>
